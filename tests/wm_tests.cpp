@@ -348,28 +348,28 @@ TEST(mfact_and_nmaster_actions_clamp) {
     rel.relative = true;
     rel.amount = 0.05;
     f.core.apply(rel);
-    CHECK_EQ(f.core.output("OUT-1")->mfact, 0.55);
+    CHECK_EQ(f.core.active_tag_state("OUT-1")->mfact, 0.55);
     rel.amount = 10.0;
     f.core.apply(rel);
-    CHECK_EQ(f.core.output("OUT-1")->mfact, 0.95);
+    CHECK_EQ(f.core.active_tag_state("OUT-1")->mfact, 0.95);
     Action abs;
     abs.kind = ActionKind::SetMFact;
     abs.amount = 0.3;
     f.core.apply(abs);
-    CHECK_EQ(f.core.output("OUT-1")->mfact, 0.3);
+    CHECK_EQ(f.core.active_tag_state("OUT-1")->mfact, 0.3);
     Action nm;
     nm.kind = ActionKind::SetNMaster;
     nm.relative = true;
     nm.amount = -1;
     f.core.apply(nm);
-    CHECK_EQ(f.core.output("OUT-1")->nmaster, 0);
+    CHECK_EQ(f.core.active_tag_state("OUT-1")->nmaster, 0);
     f.core.apply(nm);
-    CHECK_EQ(f.core.output("OUT-1")->nmaster, 0);
+    CHECK_EQ(f.core.active_tag_state("OUT-1")->nmaster, 0);
     Action nm_abs;
     nm_abs.kind = ActionKind::SetNMaster;
     nm_abs.amount = 3;
     f.core.apply(nm_abs);
-    CHECK_EQ(f.core.output("OUT-1")->nmaster, 3);
+    CHECK_EQ(f.core.active_tag_state("OUT-1")->nmaster, 3);
 }
 
 TEST(layout_actions_are_tile_only_noops) {
@@ -391,9 +391,9 @@ TEST(layout_actions_are_tile_only_noops) {
     // Gaps toggle still works.
     Action gaps;
     gaps.kind = ActionKind::ToggleGaps;
-    CHECK(f.core.output("OUT-1")->gaps_enabled);
+    CHECK(f.core.active_tag_state("OUT-1")->gaps_enabled);
     f.core.apply(gaps);
-    CHECK(!f.core.output("OUT-1")->gaps_enabled);
+    CHECK(!f.core.active_tag_state("OUT-1")->gaps_enabled);
 }
 
 TEST(spawn_close_quit_reload_effects) {
@@ -576,6 +576,31 @@ TEST(reload_config_clamps_tags) {
     CHECK(f.core.window(a)->tags != 0);
 }
 
+TEST(per_tag_layout_state_is_independent) {
+    Fixture f;
+    f.add("a");
+    // Tag 1: shrink the master.
+    Action set;
+    set.kind = ActionKind::SetMFact;
+    set.amount = 0.3;
+    f.core.apply(set);
+    CHECK_EQ(f.core.tag_state("OUT-1", 0)->mfact, 0.3);
+    CHECK_EQ(f.core.tag_state("OUT-1", 1)->mfact, 0.5);
+    // View tag 2: its state is untouched; setting mfact there differs.
+    f.core.apply(f.tag_action(ActionKind::View, 1u << 1));
+    CHECK_EQ(f.core.active_tag_state("OUT-1")->mfact, 0.5);
+    Action rel;
+    rel.kind = ActionKind::SetMFact;
+    rel.relative = true;
+    rel.amount = 0.1;
+    f.core.apply(rel);
+    CHECK_EQ(f.core.tag_state("OUT-1", 1)->mfact, 0.6);
+    CHECK_EQ(f.core.tag_state("OUT-1", 0)->mfact, 0.3);
+    // Out-of-range access is null, not a crash.
+    CHECK(f.core.tag_state("OUT-1", 99) == nullptr);
+    CHECK(f.core.tag_state("nope", 0) == nullptr);
+}
+
 TEST(dump_mentions_state) {
     Fixture f;
     f.add("app-a", "Title A");
@@ -583,6 +608,9 @@ TEST(dump_mentions_state) {
     CHECK(dump.find("current_output OUT-1") != std::string::npos);
     CHECK(dump.find("app_id=app-a") != std::string::npos);
     CHECK(dump.find("layout=tile") != std::string::npos);
+    CHECK(dump.find("format=2") != std::string::npos);
+    CHECK(dump.find("viewed=1") != std::string::npos);
+    CHECK(dump.find("tagstate OUT-1 tag=1") != std::string::npos);
 }
 
 TEST(random_action_sequences_keep_invariants) {

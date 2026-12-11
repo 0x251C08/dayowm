@@ -38,14 +38,14 @@ def parse_query(text):
         elif line.startswith("output "):
             m = re.match(
                 r"output (\S+) full=(-?\d+),(-?\d+),(\d+)x(\d+) usable=(-?\d+),(-?\d+),(\d+)x(\d+)"
-                r" viewed=0x([0-9a-f]+) layout=(\S+) mfact=(\S+) nmaster=(-?\d+) gaps=(\d+)",
+                r" viewed=([0-9,]+) layout=(\S+) mfact=(\S+) nmaster=(-?\d+) gaps=(\d+)",
                 line,
             )
             check(m is not None, f"output line parses: {line}")
             outputs[m.group(1)] = {
                 "full": tuple(int(m.group(i)) for i in (2, 3, 4, 5)),
                 "usable": tuple(int(m.group(i)) for i in (6, 7, 8, 9)),
-                "viewed": int(m.group(10), 16),
+                "viewed": sum(1 << (int(t) - 1) for t in m.group(10).split(",") if t),
                 "layout": m.group(11),
                 "nmaster": int(m.group(13)),
                 "gaps": int(m.group(14)),
@@ -147,7 +147,7 @@ def main():
         "xwayland = false\n"
         "new_is_master = true\n"
         "[layout]\n"
-        "default = tile\n"
+        "layout = tile\n"
         "mfact = 0.5\n"
         "nmaster = 1\n"
         "gaps_inner = 0\n"
@@ -215,6 +215,9 @@ def main():
         check(state["current"] == "HEADLESS-1", f"current output is HEADLESS-1 ({state['current']})")
         check(state["outputs"]["HEADLESS-1"]["full"] == (0, 0, 1280, 720), "output is 1280x720")
         check(not state["windows"], "no windows initially")
+        raw_query = ctl("query").stdout
+        check(raw_query.startswith("format=2\n"), "dump format v2 header present")
+        check("tagstate HEADLESS-1 tag=1" in raw_query, "per-tag state lines present")
 
         # Popup round-trip: a toplevel popup configures without disturbing the window list.
         pop = Client([args.fake, "--app-id", "app-pop", "--title", "Pop", "--popup"], env, "pop")

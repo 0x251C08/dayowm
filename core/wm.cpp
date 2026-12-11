@@ -120,6 +120,47 @@ std::string WmCore::current_output_name() const {
     return outputs_.empty() ? std::string() : outputs_.front().name;
 }
 
+TagState WmCore::default_tag_state() const {
+    TagState state;
+    state.mfact = clamp_mfact_value(config_.layout.mfact);
+    state.nmaster = std::max(0, config_.layout.nmaster);
+    state.gaps_enabled = true;
+    return state;
+}
+
+void WmCore::ensure_tag_states(OutputState& output) {
+    const std::size_t wanted = std::max<std::size_t>(1, config_.core.tags.size());
+    if (output.tag_states.size() < wanted) {
+        output.tag_states.resize(wanted, default_tag_state());
+    }
+}
+
+TagState& WmCore::active_tag_state(OutputState& output) {
+    ensure_tag_states(output);
+    const int index = std::min(lowest_set_bit(output.viewed),
+                               static_cast<int>(output.tag_states.size()) - 1);
+    return output.tag_states[static_cast<std::size_t>(std::max(0, index))];
+}
+
+const TagState* WmCore::tag_state(const std::string& name, int tag_index) const {
+    const OutputState* state = find_output(name);
+    if (state == nullptr || tag_index < 0 ||
+        tag_index >= static_cast<int>(state->tag_states.size())) {
+        return nullptr;
+    }
+    return &state->tag_states[static_cast<std::size_t>(tag_index)];
+}
+
+const TagState* WmCore::active_tag_state(const std::string& name) const {
+    const OutputState* state = find_output(name);
+    if (state == nullptr || state->tag_states.empty()) {
+        return nullptr;
+    }
+    const int index = std::min(lowest_set_bit(state->viewed),
+                               static_cast<int>(state->tag_states.size()) - 1);
+    return &state->tag_states[static_cast<std::size_t>(std::max(0, index))];
+}
+
 void WmCore::add_output(const std::string& name, const WmRect& full) {
     if (name.empty() || find_output(name) != nullptr) {
         return;
@@ -130,8 +171,8 @@ void WmCore::add_output(const std::string& name, const WmRect& full) {
     state.usable = full;
     state.viewed = 1u;
     state.prev_viewed = 1u;
-    state.mfact = clamp_mfact_value(config_.layout.mfact);
-    state.nmaster = std::max(0, config_.layout.nmaster);
+    state.tag_states.assign(std::max<std::size_t>(1, config_.core.tags.size()),
+                            default_tag_state());
     outputs_.push_back(state);
 
     // Adopt any orphan windows (created before the first output existed).
@@ -748,11 +789,12 @@ std::map<std::uint64_t, WmRect> WmCore::arrange(const std::string& output_name) 
     }
     if (!tiled.empty()) {
         layout::Params params;
-        params.mfact = state->mfact;
-        params.nmaster = state->nmaster;
+        const TagState& tag = active_tag_state(*state);
+        params.mfact = tag.mfact;
+        params.nmaster = tag.nmaster;
         params.gaps_inner = config_.layout.gaps_inner;
         params.gaps_outer = config_.layout.gaps_outer;
-        params.gaps_enabled = state->gaps_enabled;
+        params.gaps_enabled = tag.gaps_enabled;
         params.smart_gaps = config_.layout.smart_gaps;
         const auto rects = layout::arrange(tiled, state->usable, params);
         for (const auto& [id, rect] : rects) {
@@ -1334,8 +1376,9 @@ ActionResult WmCore::apply(const Action& action) {
             if (state == nullptr) {
                 return finish();
             }
-            state->mfact = clamp_mfact_value(action.relative ? state->mfact + action.amount
-                                                             : action.amount);
+            TagState& tag = active_tag_state(*state);
+            tag.mfact = clamp_mfact_value(action.relative ? tag.mfact + action.amount
+                                                          : action.amount);
             result.geometry_changed = true;
             return finish();
         }
@@ -1344,7 +1387,8 @@ ActionResult WmCore::apply(const Action& action) {
                 return finish();
             }
             const int delta = static_cast<int>(std::lround(action.amount));
-            state->nmaster = clamp_int(action.relative ? state->nmaster + delta : delta, 0, 32);
+            TagState& tag = active_tag_state(*state);
+            tag.nmaster = clamp_int(action.relative ? tag.nmaster + delta : delta, 0, 32);
             result.geometry_changed = true;
             return finish();
         }
@@ -1352,7 +1396,8 @@ ActionResult WmCore::apply(const Action& action) {
             if (state == nullptr) {
                 return finish();
             }
-            state->gaps_enabled = !state->gaps_enabled;
+            TagState& tag = active_tag_state(*state);
+            tag.gaps_enabled = !tag.gaps_enabled;
             result.geometry_changed = true;
             return finish();
         }
@@ -1365,6 +1410,8 @@ void WmCore::reload_config(Config config) {
     for (OutputState& state : outputs_) {
         state.viewed = clamp_tags(state.viewed);
         state.prev_viewed = clamp_tags(state.prev_viewed);
+        const std::size_t wanted = std::max<std::size_t>(1, config_.core.tags.size());
+        state.tag_states.resize(wanted, default_tag_state());
     }
     for (auto& [id, window] : windows_) {
         (void)id;
@@ -1379,18 +1426,44 @@ void WmCore::reload_config(Config config) {
 }
 
 std::string WmCore::dump() const {
+    // IPC dump format v2 (expr breaking change): first line is the format
+    // version, `viewed` is a comma-separated list of 1-based tag indices,
+    // and per-tag layout state is reported on `tagstate` lines.
     std::ostringstream out;
+    out << "format=2\n";
     out << "current_output " << (current_output_name().empty() ? "-" : current_output_name())
         << "\n";
     out << "focused " << (focused_.has_value() ? std::to_string(*focused_) : std::string("-"))
         << "\n";
     for (const OutputState& state : outputs_) {
+        const TagState* active =
+            state.tag_states.empty()
+                ? nullptr
+                : &state.tag_states[static_cast<std::size_t>(std::min(
+                      lowest_set_bit(state.viewed),
+                      static_cast<int>(state.tag_states.size()) - 1))];
         out << "output " << state.name << " full=" << state.full.x << ',' << state.full.y << ','
             << state.full.w << 'x' << state.full.h << " usable=" << state.usable.x << ','
-            << state.usable.y << ',' << state.usable.w << 'x' << state.usable.h
-            << " viewed=0x" << std::hex << state.viewed << std::dec
-            << " layout=" << layout_name(Layout::Tile) << " mfact=" << state.mfact
-            << " nmaster=" << state.nmaster << " gaps=" << (state.gaps_enabled ? 1 : 0) << "\n";
+            << state.usable.y << ',' << state.usable.w << 'x' << state.usable.h << " viewed=";
+        bool first = true;
+        for (int i = 0; i < 32; ++i) {
+            if ((state.viewed & (1u << static_cast<unsigned>(i))) != 0) {
+                if (!first) {
+                    out << ',';
+                }
+                out << (i + 1);
+                first = false;
+            }
+        }
+        out << " layout=" << layout_name(Layout::Tile)
+            << " mfact=" << (active != nullptr ? active->mfact : 0.55)
+            << " nmaster=" << (active != nullptr ? active->nmaster : 1)
+            << " gaps=" << (active != nullptr && active->gaps_enabled ? 1 : 0) << "\n";
+        for (std::size_t i = 0; i < state.tag_states.size(); ++i) {
+            const TagState& tag = state.tag_states[i];
+            out << "tagstate " << state.name << " tag=" << (i + 1) << " mfact=" << tag.mfact
+                << " nmaster=" << tag.nmaster << " gaps=" << (tag.gaps_enabled ? 1 : 0) << "\n";
+        }
     }
     for (const auto& [id, window] : windows_) {
         out << "window id=" << id << " app_id=" << window.app_id << " title=" << window.title

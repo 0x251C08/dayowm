@@ -62,15 +62,21 @@ struct WindowState {
     bool has_last_geo = false;
 };
 
+// Per-tag layout state (expr breaking change: layout parameters are now
+// kept per tag instead of per output).
+struct TagState {
+    double mfact = 0.55;
+    int nmaster = 1;
+    bool gaps_enabled = true;
+};
+
 struct OutputState {
     std::string name;
     WmRect full{};    // logical size + layout position
     WmRect usable{};  // full minus layer-shell exclusive zones (layout coords)
     std::uint32_t viewed = 1;
     std::uint32_t prev_viewed = 1;
-    double mfact = 0.55;
-    int nmaster = 1;
-    bool gaps_enabled = true;
+    std::vector<TagState> tag_states;  // indexed by tag bit position
     std::vector<std::uint64_t> order;  // layout order, master first
     std::vector<std::uint64_t> mru;    // focus history, most recent last
 };
@@ -102,6 +108,10 @@ public:
     [[nodiscard]] bool has_output(const std::string& name) const;
     [[nodiscard]] std::vector<std::string> output_names() const;
     [[nodiscard]] const OutputState* output(const std::string& name) const;
+    // Per-tag state (expr): tag_index is 0-based; nullptr when out of range.
+    [[nodiscard]] const TagState* tag_state(const std::string& output, int tag_index) const;
+    // State of the lowest viewed tag (the "active" tag for layout params).
+    [[nodiscard]] const TagState* active_tag_state(const std::string& output) const;
     [[nodiscard]] std::string current_output_name() const;  // "" if none
 
     // Windows ---------------------------------------------------------------
@@ -154,6 +164,9 @@ private:
     [[nodiscard]] OutputState* find_output(const std::string& name);
     [[nodiscard]] const OutputState* find_output(const std::string& name) const;
     [[nodiscard]] OutputState* current_output();
+    TagState& active_tag_state(OutputState& output);
+    TagState default_tag_state() const;
+    void ensure_tag_states(OutputState& output);
     [[nodiscard]] std::uint32_t all_tags_mask() const;
     [[nodiscard]] std::uint32_t clamp_tags(std::uint32_t mask) const;
     void ensure_output_focus(OutputState& output, bool allow_focus_steal);

@@ -306,13 +306,14 @@ TEST(mfact_bounds) {
 
 TEST(layout_all_names) {
     // Dayo is tiling-only: "tile" is the sole layout name.
-    CHECK(parse_ok("[layout]\ndefault = tile\n").layout.default_layout == Layout::Tile);
-    CHECK(parse_ok("[layout]\ndefault = TILE\n").layout.default_layout == Layout::Tile);
+    CHECK(parse_ok("[layout]\nlayout = tile\n").layout.default_layout == Layout::Tile);
+    CHECK(parse_ok("[layout]\nlayout = TILE\n").layout.default_layout == Layout::Tile);
     for (const char* other : {"monocle", "grid", "floating", "spiral", "dwindle", "deck",
                               "centered", "banana"}) {
-        const std::string source = std::string("[layout]\ndefault = ") + other + "\n";
+        const std::string source = std::string("[layout]\nlayout = ") + other + "\n";
         expect_error(source, "invalid layout");
     }
+    expect_error("[layout]\ndefault = tile\n", "unknown key 'default'");
     expect_error("[layout]\nnmaster = -1\n", "at least 0");
     expect_error("[layout]\ngaps_inner = -2\n", "at least 0");
 }

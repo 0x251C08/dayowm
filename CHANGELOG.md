@@ -2,6 +2,17 @@
 
 All notable changes to dayo are documented here.
 
+## Unreleased — branch `expr` (breaking changes)
+
+- **Per-tag layout state:** `mfact`, `nmaster` and the gaps toggle are now
+  kept per tag (per output) instead of per output. `setmfact`,
+  `setnmaster` and `togglegaps` act on the lowest viewed tag.
+- **Config:** `[layout] default = tile` renamed to `[layout] layout = tile`;
+  the old `default` key is now rejected as unknown.
+- **IPC dump format v2:** `dayoctl query` output starts with `format=2`,
+  `viewed=` is a comma-separated list of 1-based tag indices (was a hex
+  mask), and per-tag state is reported on `tagstate` lines.
+
 ## [0.1.0] — first MVP release
 
 ### Added

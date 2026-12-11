@@ -1071,7 +1071,7 @@ void Parser::parse_layout(const Directive& directive) {
     }
     const std::string text = value(directive);
 
-    if (key == "default") {
+    if (key == "layout") {
         const auto layout = layout_from_string(text);
         if (!layout.has_value()) {
             fail(directive.line,

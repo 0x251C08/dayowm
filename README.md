@@ -53,7 +53,7 @@ default file ships as [`dayo.conf`](dayo.conf). Sections:
 | `[vars]` | variables (`$mod` defaults to `Super`) |
 | `[core]` | tags, xwayland on/off, cursor theme/size, focus behaviour |
 | `[appearance]` | border width, smart borders, colours (`#rrggbb`/`#rrggbbaa`) |
-| `[layout]` | default layout, `mfact`, `nmaster`, inner/outer gaps, smart gaps |
+| `[layout]` | `layout = tile`, `mfact`, `nmaster`, inner/outer gaps, smart gaps |
 | `[input]` | keyboard layout/variant/model/options, repeat, pointer accel/profile, natural scroll, tap/drag/click/scroll methods, disable-while-typing |
 | `[output NAME]` / `[output *]` | enabled, mode (`WxH[@Hz]`/`preferred`), position, scale, transform, adaptive sync |
 | `[startup]` | `exec_once = …` commands run at startup |
@@ -70,8 +70,9 @@ column (`mfact` of the width, `nmaster` masters), stack windows in the
 right column. Floating and fullscreen windows keep their own geometry on
 top of the tiling.
 
-Per-output runtime state (layout, mfact, nmaster, gaps toggle, viewed tags)
-is independent per output. Floating geometry is per window.
+Layout parameters (`mfact`, `nmaster`, gaps toggle) are kept **per tag**
+per output on this branch: `setmfact`/`setnmaster`/`togglegaps` act on the
+lowest viewed tag. Floating geometry is per window.
 
 ## Actions (bindings & IPC)
 
@@ -115,7 +116,7 @@ Any action text that is valid on the right-hand side of a binding works.
   smart gaps/borders, window rules, live config reload
 
 Not in v0.1.0: workspaces protocol (`ext-workspace`), session lock,
-minimisation, per-tag layout state (state is per-output), titlebars/decoration
+minimisation, titlebars/decoration
 beyond coloured borders.
 
 ## Architecture
