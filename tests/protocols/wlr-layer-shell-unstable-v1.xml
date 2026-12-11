@@ -1,0 +1,163 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<protocol name="wlr_layer_shell_unstable_v1">
+  <copyright>
+    Copyright © 2018 Johan Malm
+    Copyright © 2018 Drew DeVault
+
+    Permission is hereby granted, free of charge, to whomsoever has obtained
+    a copy of this software and associated documentation files (the
+    "Software"), to deal in the Software without restriction, including
+    without limitation the rights to use, copy, modify, merge, publish,
+    distribute, sublicense, and/or sell copies of the Software, and to
+    permit persons to whom the Software is furnished to do so, subject to
+    the following conditions:
+
+    The above copyright notice and this permission notice shall be included
+    in all copies or substantial portions of the Software.
+  </copyright>
+
+  <interface name="zwlr_layer_shell_v1" version="4">
+    <description summary="create layers that can be drawn over or below other surfaces">
+      Clients can use this interface to get a layer surface, which is a
+      surface that is managed compositor-side. Layers are drawn on the
+      screen in a stack.
+    </description>
+
+    <request name="get_layer_surface">
+      <description summary="create a layer surface">
+        Create a layer surface for the given surface. This takes surface
+        ownership of the given wl_surface. A layer surface has the following
+        exclusive role, and requires exactly one layer surface to be created
+        for each wl_surface.
+      </description>
+      <arg name="id" type="new_id" interface="zwlr_layer_surface_v1"/>
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="output" type="object" interface="wl_output" allow-null="true"/>
+      <arg name="layer" type="uint" enum="layer"/>
+      <arg name="namespace" type="string"/>
+    </request>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the layer shell">
+        Destroy the layer shell object. The layer surfaces created from this
+        object are not destroyed.
+      </description>
+    </request>
+
+    <enum name="layer">
+      <entry name="background" value="0"/>
+      <entry name="bottom" value="1"/>
+      <entry name="top" value="2"/>
+      <entry name="overlay" value="3"/>
+    </enum>
+  </interface>
+
+  <interface name="zwlr_layer_surface_v1" version="4">
+    <description summary="layer surface">
+      An interface representing a layer surface, which allows a client to
+      create surfaces that are drawn over or below other surfaces.
+    </description>
+
+    <request name="set_size">
+      <description summary="sets the size of the surface">
+        Sets the size of the surface in surface-local coordinates. The
+        compositor will attempt to do so, but may instead the surface size
+        as part of the configure event.
+      </description>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+    </request>
+
+    <request name="set_anchor">
+      <description summary="configures the anchor point of the surface">
+        Requests that the surface be anchored to the lower left corner of
+        the output, depending on the anchor value. The anchor is a bitfield.
+      </description>
+      <arg name="anchor" type="uint" enum="anchor"/>
+    </request>
+
+    <request name="set_exclusive_zone">
+      <description summary="configures the exclusive zone of the surface">
+        Requests an exclusive zone for this surface. By default layer
+        surfaces are assigned an exclusive zone of -1, meaning they are
+        allowed to be overlapped by other surfaces.
+      </description>
+      <arg name="exclusive_zone" type="int"/>
+    </request>
+
+    <request name="set_margin">
+      <description summary="requests a margin from the anchor point">
+        Requests a margin from the anchor point.
+      </description>
+      <arg name="top" type="int"/>
+      <arg name="right" type="int"/>
+      <arg name="bottom" type="int"/>
+      <arg name="left" type="int"/>
+    </request>
+
+    <request name="set_keyboard_interactivity">
+      <description summary="requests keyboard focus">
+        Requests keyboard focus for this surface.
+      </description>
+      <arg name="keyboard_interactivity" type="uint" enum="keyboard_interactivity"/>
+    </request>
+
+    <request name="get_popup">
+      <description summary="create a popup for a layer surface">
+        Create a popup for this layer surface.
+      </description>
+      <arg name="id" type="new_id" interface="xdg_popup"/>
+    </request>
+
+    <request name="ack_configure">
+      <description summary="acknowledge the configure event">
+        When a configure event is received, if the client wishes to use the
+        new dimensions, it must ack the configure event using this request.
+      </description>
+      <arg name="serial" type="uint"/>
+    </request>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy a layer surface">
+        Destroy the layer surface.
+      </description>
+    </request>
+
+    <request name="set_layer">
+      <description summary="set the layer of the surface">
+        Sets the layer of the surface.
+      </description>
+      <arg name="layer" type="uint" enum="zwlr_layer_shell_v1.layer"/>
+    </request>
+
+    <event name="configure">
+      <description summary="suggest a surface change">
+        The compositor will use this event to suggest a new size and
+        anchor point for the surface.
+      </description>
+      <arg name="serial" type="uint"/>
+      <arg name="width" type="uint"/>
+      <arg name="height" type="uint"/>
+    </event>
+
+    <event name="closed">
+      <description summary="surface should be destroyed">
+        The compositor will use this event to indicate that the layer
+        surface should be destroyed.
+      </description>
+    </event>
+
+    <enum name="anchor">
+      <entry name="top" value="1"/>
+      <entry name="bottom" value="2"/>
+      <entry name="left" value="4"/>
+      <entry name="right" value="8"/>
+    </enum>
+
+    <enum name="keyboard_interactivity">
+      <entry name="none" value="0"/>
+      <entry name="on_demand" value="1"/>
+      <entry name="exclusive" value="2"/>
+    </enum>
+  </interface>
+</protocol>
